@@ -170,16 +170,11 @@
       },
     },
     rumore: {
-      nome: "Volume del pubblico",
-      descrizione: "Il volume sale, anche tenendo premuto, finché arriva la polizia",
-      campi: [titolo, T("numero", "Numero"), testo, X("testoMax", "Testo quando arriva la polizia")],
-      nuovo: {
-        ...col(N, B, A),
-        titolo: "Eravate",
-        numero: "400+",
-        testo: "Tieni premuto e fatti sentire.",
-        testoMax: "È arrivata la polizia.",
-      },
+      nome: "Tieni premuto",
+      descrizione:
+        "La barra sale solo tenendo premuto. Quando arriva in cima esce da sola la pagina dopo: non si può andare avanti in altro modo",
+      campi: [titolo, T("numero", "Numero"), testo],
+      nuovo: { ...col(N, B, A), titolo: "Eravate", numero: "400+", testo: "Tieni premuto per vedere com'è andata." },
     },
     scudetto: {
       nome: "Chi ha vinto",

@@ -32,6 +32,7 @@ body {
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
+  -webkit-touch-callout: none;
 }
 @media (max-width: 700px) and (max-aspect-ratio: 1/1) {
   #palco {
@@ -607,4 +608,12 @@ button svg {
   left: 0;
   right: 0;
   background: repeating-linear-gradient(0deg, currentColor 0 10px, transparent 10px 25px);
+}
+
+/* istruzione della pagina da tenere premuta */
+.m-rumore .piede p {
+  font:
+    800 calc(var(--p) * 1.22) / 1.14 Anybody,
+    sans-serif;
+  font-stretch: 92%;
 }

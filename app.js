@@ -435,7 +435,7 @@
       quando += 60 / 112 / 4;
     }
   }
-  function fx(k) {
+  function fx(k, v = 0) {
     if (!ac || !suona) return;
     const n = ac.currentTime;
     if (k == "via") {
@@ -450,7 +450,7 @@
     }
     if (k == "calcio") nota(190, n, 0.14, "sine", 0.8, 55);
     if (k == "no") nota(150, n, 0.3, "triangle", 0.35, 65);
-    if (k == "sirena") for (let j = 0; j < 4; j++) nota(j % 2 ? 392 : 523, n + j * 0.36, 0.38, "square", 0.07);
+    if (k == "barra") nota(174.6 * 2 ** (v / 12), n, 0.18, "triangle", 0.32);
     if (k == "gol") [0, 4, 7, 12].forEach((s, j) => nota(330 * 2 ** (s / 12), n + j * 0.07, 0.4, "triangle", 0.17));
   }
 
@@ -720,6 +720,12 @@
     });
   }
   const ANG = 21;
+  /* piccola vibrazione, sui telefoni che la permettono */
+  const vibra = (ms) => {
+    try {
+      navigator.vibrate?.(ms);
+    } catch (e) {}
+  };
   const TANTI = ["calcio", "basket", "volley"];
 
   const TIPI = {
@@ -1243,80 +1249,109 @@
       },
     },
 
-    /* ---------- rumore: il volume sale finché arriva la polizia ---------- */
+    /* ---------- barra da riempire: si va avanti solo tenendo premuto fino in cima ---------- */
     rumore: {
       tela: true,
       minimo: 0.44,
+      senzaFreccia: true,
+      tasto: true,
+      /* finché la barra non è piena la pagina non lascia passare */
+      blocca: (q) => !q.pieno,
+      tiene: () => true,
       html: (p) => quadro(p.titolo, p.testo),
       crea(q, p) {
         q.R = [new Riga(p.numero || " ", q.el)];
-        q.f = q.$(".piede p");
       },
-      azzera(q, p) {
+      azzera(q) {
         q.v = 0;
-        q.al = 0;
-        q.fatto = false;
-        if (q.f) q.f.innerHTML = br(p.testo);
+        q.acceso = 0;
+        q.pieno = false;
+        q.fine = 0;
+        q.andato = false;
+        q.tasto = false;
       },
       layout(q, a) {
         q.R[0].fissa(a.w, Math.min(a.h * 0.3, naturale(q.R[0].t, a.w) * 1.7));
         q.y0 = a.y + q.R[0].h + 16;
       },
-      barra: (q) => (q.al > 0 ? BIANCO : q.testo),
       disegna(q, T, dt, c, p, a) {
         const n = 13,
-          h = a.y + a.h - q.y0;
-        const spinta = q.dito.giu || (T > 2.4 && !q.fatto) ? 1 : 0,
-          voluto =
-            q.al > 0 ? 0 : spinta ? 1.06 : (q.fatto ? 0.2 : 0.36) + 0.12 * Math.sin(T * 5) + 0.07 * Math.sin(T * 11.3);
-        q.v += (voluto - q.v) * Math.min(1, dt * (q.al > 0 ? 7 : spinta ? 0.95 : 3));
-        if (T < 0.05) q.v = 0;
-        if (q.v > 0.97 && q.al <= 0) {
-          q.al = 2.9;
-          q.fatto = true;
-          fx("sirena");
-          if (q.f && p.testoMax) q.f.innerHTML = br(p.testoMax);
-        }
-        if (q.al > 0) {
-          q.al -= dt;
-          const g = T * 4.2,
-            z = Math.min(1, q.al * 2, (2.9 - q.al) * 5);
-          c.globalAlpha = z;
-          c.fillStyle = "#0a1cff";
-          c.fillRect(0, 0, W, H);
-          c.fillStyle = "#4d8dff";
-          for (const s of [0, Math.PI]) {
-            c.beginPath();
-            c.moveTo(W / 2, H * 0.55);
-            c.arc(W / 2, H * 0.55, H, g + s - 0.42, g + s + 0.42);
-            c.fill();
+          h = a.y + a.h - q.y0,
+          giu = q.dito.giu || q.tasto;
+        if (!q.pieno) {
+          /* circa tre secondi per arrivare in cima; se si lascia, scende piano */
+          q.v = giu ? Math.min(1, q.v + dt / 2.8) : Math.max(0, q.v - dt * 0.4);
+          const on = Math.floor(q.v * n);
+          if (on > q.acceso) {
+            fx("barra", on);
+            vibra(8);
           }
-          c.globalAlpha = 1;
+          q.acceso = on;
+          if (q.v >= 1) {
+            q.pieno = true;
+            fx("gol");
+            fx("scoppio");
+            vibra(70);
+          }
+        } else {
+          q.fine += dt;
+          if (q.fine > 0.5 && !q.andato) {
+            q.andato = true;
+            q.amb.avanti();
+          }
         }
-        const s = h / n;
+        const s = h / n,
+          tr0 = (k) => (calma ? 1 : esce(tra(T, k * 0.03, 0.6 + k * 0.03))),
+          trema = calma ? 0 : (giu || q.pieno ? 1 : 0) * 5 * q.v ** 3;
+        c.save();
+        c.translate(Math.sin(T * 71) * trema, Math.cos(T * 83) * trema);
         for (let k = 0; k < n; k++) {
           const on = tra(q.v * n, n - k - 1, n - k),
-            y = q.y0 + k * s,
-            l = W * (0.24 + 0.76 * on) * (1 - (on > 0 && on < 1 ? 0 : 0.05 * (1 + Math.sin(T * 13 + k * 2))) * on);
-          const tr0 = calma ? 1 : esce(tra(T, k * 0.03, 0.6 + k * 0.03));
+            l = W * (0.24 + 0.76 * on) * (1 - (on < 1 || q.pieno ? 0 : 0.05 * (1 + Math.sin(T * 13 + k * 2))) * on);
           c.fillStyle =
             on > 0.02
-              ? k < 3
+              ? q.pieno && q.fine < 0.18
                 ? BIANCO
-                : k < 7
-                  ? q.acc
-                  : AZZURRO
-              : q.al > 0
-                ? "rgba(255,255,255,.25)"
-                : "rgba(255,255,255,.17)";
-          c.fillRect((W - l * tr0) / 2, y + 2, l * tr0, s - 4);
+                : k < 3
+                  ? BIANCO
+                  : k < 7
+                    ? q.acc
+                    : AZZURRO
+              : "rgba(255,255,255,.17)";
+          c.fillRect((W - l * tr0(k)) / 2, q.y0 + k * s + 2, l * tr0(k), s - 4);
         }
-        const e = calma ? 1 : molla(tra(T, 0, 1.2) * 1.2, 8, 5),
-          pul = 1 + 0.07 * q.v * Math.sin(T * 13);
-        q.R[0].posa(a.x, a.y + q.R[0].h * (1 - e * Math.min(1, pul)), q.R[0].h * e * pul);
-      },
-      tocca() {
-        fx("scoppio");
+        c.restore();
+        /* al posto della freccia c'è il punto da tenere premuto, che si riempie insieme alla barra */
+        const x = W - 47,
+          y = H - 55,
+          r = 35,
+          e = calma ? 1 : molla(tra(T, 0.5, 1.9) * 1.4, 8, 5),
+          f = r * e * (giu ? 0.9 : 1);
+        if (!giu && !q.pieno && !calma && T > 1.2) {
+          const u = ((T - 1.2) % 1.5) / 1.5;
+          c.globalAlpha = 1 - u;
+          contorno(c, esagono(x, y, r * (1 + 0.42 * esce(u))), q.acc, 5);
+          c.globalAlpha = 1;
+        }
+        if (f > 1) {
+          riempi(c, esagono(x, y, f), q.acc);
+          c.save();
+          c.clip(new Path2D(esagono(x, y, f)));
+          c.fillStyle = BIANCO;
+          c.fillRect(x - f, y + f - 2 * f * q.v, f * 2, f * 2 * q.v + 1);
+          c.restore();
+          c.fillStyle = c.strokeStyle = NERO;
+          c.beginPath();
+          c.arc(x, y, f * (giu ? 0.26 : 0.2), 0, 7);
+          c.fill();
+          c.lineWidth = f * 0.1;
+          c.beginPath();
+          c.arc(x, y, f * 0.42, 0, 7);
+          c.stroke();
+        }
+        const ea = calma ? 1 : molla(tra(T, 0, 1.2) * 1.2, 8, 5),
+          pul = 1 + (calma ? 0 : 0.07 * q.v * Math.sin(T * 13));
+        q.R[0].posa(a.x, a.y + q.R[0].h * (1 - ea * Math.min(1, pul)), q.R[0].h * ea * pul);
       },
     },
 
@@ -2685,7 +2720,8 @@
       [...$("tacche").children].forEach((e, k) => e.classList.toggle("si", k <= i));
       veste(q);
       $("indietro").style.visibility = i ? "" : "hidden";
-      $("avanti").classList.toggle("via", i == PG.length - 1 || !!q.def.senzaFreccia);
+      $("avanti").disabled = i == PG.length - 1 || !!q.def.senzaFreccia;
+      $("avanti").classList.toggle("via", $("avanti").disabled);
       avviso?.({ tipo: "pagina", id: q.id });
     }
     const veste = (q) => {
@@ -2713,6 +2749,7 @@
     /* ---------- corsa da una pagina all'altra ---------- */
     function parti(verso, trascina = false) {
       if (corsa || !PG[i + verso]) return false;
+      if (verso > 0 && PG[i].def.blocca?.(PG[i])) return false;
       const a = verso > 0 ? i : i - 1,
         A = PG[a],
         B = PG[a + 1],
@@ -2825,11 +2862,44 @@
     addEventListener(
       "keydown",
       (e) => {
+        const q = PG[i];
+        /* da tastiera si tiene premuto un tasto al posto del dito */
+        if (
+          q.def.tasto &&
+          !corsa &&
+          [" ", "Enter", "ArrowRight", "PageDown"].includes(e.key) &&
+          !e.target.closest?.("button,a")
+        ) {
+          e.preventDefault();
+          au();
+          q.tasto = true;
+          return;
+        }
+        if (e.repeat && (e.key == "ArrowRight" || e.key == "PageDown" || e.key == " ")) return;
         if (e.key == "ArrowRight" || e.key == "PageDown") vai(1);
         else if (e.key == "ArrowLeft" || e.key == "PageUp") vai(-1);
         else if (e.key == " " && e.target == document.body) vai(1);
       },
       { signal: segnale },
+    );
+    const lasciaTasto = () => PG.forEach((q) => (q.tasto = false));
+    addEventListener("keyup", lasciaTasto, { signal: segnale });
+    addEventListener("blur", lasciaTasto, { signal: segnale });
+    /* tenendo premuto sul telefono non deve aprirsi nessun menu */
+    palco.oncontextmenu = (e) => {
+      if (!e.target.closest("a")) e.preventDefault();
+    };
+    /* se la pagina è cambiata mentre il dito era giù, alzarlo non deve premere la freccia appena comparsa */
+    let muto = 0;
+    palco.addEventListener(
+      "click",
+      (e) => {
+        if (performance.now() < muto) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+        }
+      },
+      { capture: true, signal: segnale },
     );
     let g = null;
     const dove = (e) => {
@@ -2877,6 +2947,7 @@
     palco.onpointerup = palco.onpointercancel = (e) => {
       if (!g || e.pointerId != g.id) return;
       const [x, y] = dove(e);
+      if (g.modo != "pagina" && (corsa || g.q != PG[i])) muto = performance.now() + 400;
       if (g.modo == "pagina" && corsa) {
         const veloce = Math.abs(x - g.x) > 40 && performance.now() - g.t < 380,
           si = e.type != "pointercancel" && (g.z > 0.3 || veloce);
